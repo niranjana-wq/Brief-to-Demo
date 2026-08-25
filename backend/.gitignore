@@ -1,0 +1,10 @@
+# virtualenv
+.venv/
+__pycache__/
+*.pyc
+
+# uploaded attachments (local-disk placeholder storage)
+uploads/*
+!uploads/.gitkeep
+
+# alembic-generated (kept once real migrations exist)
