@@ -62,3 +62,7 @@ class UpdateRequirementRequest(CamelModel):
 
 class ReplaceRequirementsRequest(CamelModel):
     requirements: list[str]
+
+
+class EditScreenRequest(CamelModel):
+    instruction: str

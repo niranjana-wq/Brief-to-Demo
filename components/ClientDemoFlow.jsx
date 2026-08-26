@@ -32,7 +32,15 @@ import {
   Loader2,
 } from "lucide-react";
 import { getItem, setItem } from "@/lib/storage";
-import { ApiError, approveAttempt, createAttempt, createLead, rejectAttempt, replaceModuleRequirements } from "@/lib/api";
+import {
+  ApiError,
+  approveAttempt,
+  createAttempt,
+  createLead,
+  editModuleScreen,
+  rejectAttempt,
+  replaceModuleRequirements,
+} from "@/lib/api";
 
 /* ================================================================== */
 /*  Small reusable score gauge (SVG ring)                               */
@@ -108,6 +116,10 @@ export default function ClientDemoFlow() {
   const [newReq, setNewReq] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [attachedFile, setAttachedFile] = useState(null); // {name, size, textContent, file}
+
+  const [screenEditInstruction, setScreenEditInstruction] = useState("");
+  const [editingScreen, setEditingScreen] = useState(false);
+  const [screenEditError, setScreenEditError] = useState("");
 
   const statusRef = useRef({});
   const stopRef = useRef(false);
@@ -269,20 +281,12 @@ export default function ClientDemoFlow() {
     setRunning(false);
   }
 
-  function replay(itemsList) {
-    if (!spec) return;
-    const list = itemsList || spec.items;
-    stopRef.current = true; setRunning(false);
-    const status = { ...statusRef.current };
-    list.forEach((it) => (status[it.id] = "pending"));
-    statusRef.current = status; setItemStatus(status);
-    runAll(list);
-  }
-
   function selectModule(idx) {
     if (!spec || idx < 0 || idx >= spec.modules.length) return;
     setActiveModuleIdx(idx);
     setReviewedModules((prev) => new Set([...prev, spec.modules[idx].id]));
+    setScreenEditInstruction("");
+    setScreenEditError("");
   }
 
   function addRequirement() {
@@ -335,6 +339,30 @@ export default function ClientDemoFlow() {
     runAll();
   }
 
+  async function submitScreenEdit() {
+    const instruction = screenEditInstruction.trim();
+    if (!instruction || !activeModule || editingScreen) return;
+    setEditingScreen(true);
+    setScreenEditError("");
+    try {
+      const updated = await editModuleScreen(activeModule.id, instruction);
+      // Only this module's previewHtml changes — every other module,
+      // category, item, and the evaluation score stay exactly as they were.
+      setSpec((prev) => ({
+        ...prev,
+        modules: prev.modules.map((m) => (m.id === updated.id ? { ...m, previewHtml: updated.previewHtml } : m)),
+      }));
+      setScreenEditInstruction("");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) {
+        setScreenEditError("Gemini's free-tier quota is currently exhausted — try again in a bit.");
+      } else {
+        setScreenEditError("Couldn't apply that change. Try rephrasing it, or try again.");
+      }
+    }
+    setEditingScreen(false);
+  }
+
   async function approveDemo() {
     stopRef.current = true; setRunning(false);
     try { await approveAttempt(attemptId); } catch (e) { console.error("approveAttempt failed", e); }
@@ -378,6 +406,9 @@ export default function ClientDemoFlow() {
             </nav>
           )}
           <div className="ent-header-actions">
+            <Link href="/my-demos" className="ent-btn ent-btn-outline ent-btn-sm">
+              My demos
+            </Link>
             {view === "home" && (
               <button className="ent-btn ent-btn-primary ent-btn-sm" onClick={startFlow}>
                 Build it live <ArrowRight size={14} />
@@ -653,9 +684,6 @@ export default function ClientDemoFlow() {
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 {genTime && <span className="ent-badge"><Zap size={11} /> Generated in {genTime}s</span>}
                 <span className="ent-badge">Trial {trialsUsed} of 3</span>
-                {modulesConfirmed && (
-                  <button className="ent-btn ent-btn-ghost" onClick={() => replay()}><RotateCcw size={14} /> Replay</button>
-                )}
               </div>
             </div>
 
@@ -812,6 +840,28 @@ export default function ClientDemoFlow() {
                       Preview not available for this module.
                     </div>
                   )}
+
+                  {/* Scoped edit: only this module's screen changes — everything else in the demo stays exactly as generated */}
+                  <div className="ent-screen-edit-row" style={{ marginTop: 12, display: "flex", gap: 8 }}>
+                    <input
+                      className="ent-input"
+                      placeholder={`Describe a change to this screen (e.g. "add a date filter")…`}
+                      value={screenEditInstruction}
+                      disabled={editingScreen}
+                      onChange={(e) => setScreenEditInstruction(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") submitScreenEdit(); }}
+                    />
+                    <button
+                      className="ent-btn ent-btn-outline ent-btn-sm"
+                      onClick={submitScreenEdit}
+                      disabled={editingScreen || !screenEditInstruction.trim()}
+                    >
+                      {editingScreen ? <><Loader2 size={13} className="ent-spin" /> Applying…</> : "Apply change"}
+                    </button>
+                  </div>
+                  {screenEditError && (
+                    <p className="ent-field-error" style={{ marginTop: 6 }}>{screenEditError}</p>
+                  )}
                 </div>
               )}
 
@@ -849,50 +899,52 @@ export default function ClientDemoFlow() {
               </div>
             </div>
 
-            {/* ---- Row: solution quality + decision ---- */}
-            <div className="ent-dash-row-rev">
-              <div className="ent-card">
-                <div className="ent-card-header">
-                  <h3 className="ent-card-title"><Gauge size={15} /> Solution Quality</h3>
-                  <p className="ent-card-sub">Computed from the generated workflow</p>
-                </div>
-                {evaluation && (
-                  <div className="ent-score-row">
-                    <ScoreGauge value={evaluation.overall} />
-                    <div className="ent-score-bars">
-                      <div>
-                        <div className="ent-score-bar-label"><span>Coverage</span><span>{evaluation.coverage}%</span></div>
-                        <div className="ent-score-track"><div className="ent-score-fill" style={{ width: `${evaluation.coverage}%` }} /></div>
-                      </div>
-                      <div>
-                        <div className="ent-score-bar-label"><span>Confidence</span><span>{evaluation.confidence}%</span></div>
-                        <div className="ent-score-track"><div className="ent-score-fill" style={{ width: `${evaluation.confidence}%` }} /></div>
-                      </div>
-                      <div>
-                        <div className="ent-score-bar-label"><span>Completeness</span><span>{evaluation.completeness}%</span></div>
-                        <div className="ent-score-track"><div className="ent-score-fill" style={{ width: `${evaluation.completeness}%` }} /></div>
+            {/* ---- Row: solution quality + decision (only once modules are generated) ---- */}
+            {modulesConfirmed && (
+              <div className="ent-dash-row-rev">
+                <div className="ent-card">
+                  <div className="ent-card-header">
+                    <h3 className="ent-card-title"><Gauge size={15} /> Solution Quality</h3>
+                    <p className="ent-card-sub">Computed from the generated workflow</p>
+                  </div>
+                  {evaluation && (
+                    <div className="ent-score-row">
+                      <ScoreGauge value={evaluation.overall} />
+                      <div className="ent-score-bars">
+                        <div>
+                          <div className="ent-score-bar-label"><span>Coverage</span><span>{evaluation.coverage}%</span></div>
+                          <div className="ent-score-track"><div className="ent-score-fill" style={{ width: `${evaluation.coverage}%` }} /></div>
+                        </div>
+                        <div>
+                          <div className="ent-score-bar-label"><span>Confidence</span><span>{evaluation.confidence}%</span></div>
+                          <div className="ent-score-track"><div className="ent-score-fill" style={{ width: `${evaluation.confidence}%` }} /></div>
+                        </div>
+                        <div>
+                          <div className="ent-score-bar-label"><span>Completeness</span><span>{evaluation.completeness}%</span></div>
+                          <div className="ent-score-track"><div className="ent-score-fill" style={{ width: `${evaluation.completeness}%` }} /></div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
-              <div className="ent-card">
-                <div className="ent-decision-bar">
-                  <div className="q">
-                    Does this match what you had in mind?
-                    <span>You can approve it, or refine your requirement and try again.</span>
-                  </div>
-                  <div className="ent-decision-actions">
-                    <button className="ent-btn ent-btn-outline" onClick={rejectDemo}>
-                      <RotateCcw size={15} /> {isLastTrial ? "This isn't it" : "Not quite — try again"}
-                    </button>
-                    <button className="ent-btn ent-btn-success" onClick={approveDemo}>
-                      <ThumbsUp size={15} /> Approve this demo
-                    </button>
+                  )}
+                </div>
+                <div className="ent-card">
+                  <div className="ent-decision-bar">
+                    <div className="q">
+                      Does this match what you had in mind?
+                      <span>You can approve it, or refine your requirement and try again.</span>
+                    </div>
+                    <div className="ent-decision-actions">
+                      <button className="ent-btn ent-btn-outline" onClick={rejectDemo}>
+                        <RotateCcw size={15} /> {isLastTrial ? "This isn't it" : "Not quite — try again"}
+                      </button>
+                      <button className="ent-btn ent-btn-success" onClick={approveDemo}>
+                        <ThumbsUp size={15} /> Approve this demo
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 

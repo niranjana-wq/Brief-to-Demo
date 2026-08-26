@@ -66,6 +66,11 @@ async def count_attempts_for_user(user_id: UUID) -> int:
     return len(store.attempts_by_user.get(user_id, []))
 
 
+async def list_attempts_for_user(user_id: UUID) -> list[Attempt]:
+    store = get_store()
+    return [store.attempts[aid] for aid in store.attempts_by_user.get(user_id, [])]
+
+
 def compute_overall_status(attempts: list[Attempt]) -> str:
     """Mirrors the frontend's overallStatus() / the schema's
     user_overall_status view — kept here so both the stats and clients

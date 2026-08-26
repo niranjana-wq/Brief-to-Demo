@@ -80,6 +80,8 @@ export default function AdminConsole() {
   const [search, setSearch] = useState("");
   const [selectedClient, setSelectedClient] = useState(null);
   const [clientDetailLoading, setClientDetailLoading] = useState(false);
+  const [previewAttemptIdx, setPreviewAttemptIdx] = useState(null);
+  const [previewModuleIdx, setPreviewModuleIdx] = useState(0);
   const [session, setSession] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const router = useRouter();
@@ -172,6 +174,8 @@ export default function AdminConsole() {
   async function openClient(leadId) {
     setClientDetailLoading(true);
     setSelectedClient({ leadId, loading: true });
+    setPreviewAttemptIdx(null);
+    setPreviewModuleIdx(0);
     try {
       const detail = await getAdminClientDetail(tokenRef.current, leadId);
       setSelectedClient(detail);
@@ -419,20 +423,63 @@ export default function AdminConsole() {
                   <div className="adm-modal-meta-row"><Repeat size={13} /> {selectedClient.attempts.length} trial{selectedClient.attempts.length === 1 ? "" : "s"} used</div>
 
                   <div className="adm-attempt-list">
-                    {selectedClient.attempts.map((a, i) => (
-                      <div className="adm-attempt-card" key={i}>
-                        <div className="adm-attempt-head">
-                          <span className="adm-attempt-agent">{a.agentName || "Generated Agent"}</span>
-                          {a.approved === true && <span className="adm-activity-badge approved"><CheckCircle2 size={10} style={{ marginRight: 3 }} />Approved</span>}
-                          {a.approved === false && <span className="adm-activity-badge rejected"><ThumbsDown size={10} style={{ marginRight: 3 }} />Not approved</span>}
-                          {a.approved === null && <span className="adm-activity-badge pending">Pending</span>}
+                    {selectedClient.attempts.map((a, i) => {
+                      const hasPreview = a.approved === true && a.modules && a.modules.length > 0;
+                      const previewOpen = previewAttemptIdx === i;
+                      return (
+                        <div className="adm-attempt-card" key={i}>
+                          <div className="adm-attempt-head">
+                            <span className="adm-attempt-agent">{a.agentName || "Generated Agent"}</span>
+                            {a.approved === true && <span className="adm-activity-badge approved"><CheckCircle2 size={10} style={{ marginRight: 3 }} />Approved</span>}
+                            {a.approved === false && <span className="adm-activity-badge rejected"><ThumbsDown size={10} style={{ marginRight: 3 }} />Not approved</span>}
+                            {a.approved === null && <span className="adm-activity-badge pending">Pending</span>}
+                          </div>
+                          <p className="adm-attempt-req">"{a.requirement}"</p>
+                          {a.attachedFileName && (
+                            <div className="adm-attempt-file"><FileText size={12} /> {a.attachedFileName}</div>
+                          )}
+                          {hasPreview && (
+                            <button
+                              className="ent-btn ent-btn-outline ent-btn-sm"
+                              style={{ marginTop: 8 }}
+                              onClick={() => {
+                                setPreviewModuleIdx(0);
+                                setPreviewAttemptIdx(previewOpen ? null : i);
+                              }}
+                            >
+                              {previewOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {previewOpen ? "Hide live preview" : "View live preview"}
+                            </button>
+                          )}
+                          {hasPreview && previewOpen && (
+                            <div style={{ marginTop: 10 }}>
+                              <div className="ent-item-pills">
+                                {a.modules.map((m, mi) => (
+                                  <button
+                                    key={m.id}
+                                    className={`ent-item-pill${previewModuleIdx === mi ? " active" : ""}`}
+                                    onClick={() => setPreviewModuleIdx(mi)}
+                                  >
+                                    {m.title.length > 20 ? m.title.slice(0, 20) + "…" : m.title}
+                                  </button>
+                                ))}
+                              </div>
+                              {a.modules[previewModuleIdx]?.previewHtml ? (
+                                <iframe
+                                  srcDoc={a.modules[previewModuleIdx].previewHtml}
+                                  sandbox="allow-scripts allow-forms"
+                                  style={{ width: "100%", height: 380, border: "none", borderRadius: 8, background: "#fff", marginTop: 8 }}
+                                  title={`${a.modules[previewModuleIdx].title} preview`}
+                                />
+                              ) : (
+                                <div className="ent-empty-note" style={{ minHeight: 120, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                  Preview not available for this module.
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <p className="adm-attempt-req">"{a.requirement}"</p>
-                        {a.attachedFileName && (
-                          <div className="adm-attempt-file"><FileText size={12} /> {a.attachedFileName}</div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </>

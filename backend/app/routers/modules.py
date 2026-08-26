@@ -17,13 +17,25 @@ from fastapi import APIRouter, HTTPException, status
 from app.db import repository
 from app.schemas.module import (
     AddRequirementRequest,
+    EditScreenRequest,
     ModuleRequirementResponse,
     ModuleResponse,
     ReplaceRequirementsRequest,
     UpdateRequirementRequest,
 )
+from app.services.agents.pipeline import PipelineRateLimited, run_agent_call
+from app.services.agents.screen_generator import generate_screen
 
 router = APIRouter(prefix="/modules", tags=["modules"])
+
+
+def _to_module_response(module) -> ModuleResponse:
+    return ModuleResponse(
+        id=module.id,
+        title=module.title,
+        requirements=[r.requirement_text for r in module.requirements],
+        preview_html=module.preview_html or "",
+    )
 
 
 @router.put("/{module_id}/requirements", response_model=ModuleResponse)
@@ -34,12 +46,45 @@ async def replace_module_requirements(
     if module is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
     updated = await repository.replace_requirements(module_id, payload.requirements)
-    return ModuleResponse(
-        id=updated.id,
-        title=updated.title,
-        requirements=[r.requirement_text for r in updated.requirements],
-        preview_html=updated.preview_html or "",
-    )
+    return _to_module_response(updated)
+
+
+@router.post("/{module_id}/screen/edit", response_model=ModuleResponse)
+async def edit_module_screen(module_id: UUID, payload: EditScreenRequest) -> ModuleResponse:
+    """Regenerates ONLY this module's previewHtml, scoped to a client's
+    free-text change request — every other module, category, item, and the
+    evaluation score are untouched (this never re-enters run_pipeline).
+    """
+    module = await repository.get_module(module_id)
+    if module is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Module not found.")
+
+    attempt = await repository.get_attempt(module.attempt_id)
+    if attempt is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found.")
+
+    try:
+        result = await run_agent_call(
+            module.attempt_id,
+            f"screen_generator_edit:{module_id}",
+            generate_screen(
+                module.title,
+                [r.requirement_text for r in module.requirements],
+                attempt.agent_name or "Agent",
+                attempt.agent_tagline or "",
+                edit_instruction=payload.instruction,
+                existing_html=module.preview_html or "",
+            ),
+        )
+    except PipelineRateLimited as exc:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"error": "rate_limited", "message": "Gemini free-tier quota reached, try again shortly."},
+            headers={"Retry-After": str(int(exc.retry_after_seconds))},
+        ) from exc
+
+    updated = await repository.set_module_preview_html(module_id, result["html"])
+    return _to_module_response(updated)
 
 
 @router.post(

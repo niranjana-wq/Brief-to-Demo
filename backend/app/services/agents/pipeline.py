@@ -63,6 +63,16 @@ class PipelineRateLimited(Exception):
         super().__init__(f"Gemini rate limit hit, retry after {retry_after_seconds:.0f}s")
 
 
+async def run_agent_call(attempt_id: UUID, agent_name: str, coro):
+    """Public entry point for a single one-off agent call outside the main
+    pipeline fan-out (e.g. a client-requested edit to one module's screen,
+    see routers/modules.py) — same agent_calls logging + rate-limit
+    classification as every pipeline step, without running the full
+    5-agent sequence.
+    """
+    return await _run_step(attempt_id, agent_name, coro)
+
+
 async def _run_step(attempt_id: UUID, agent_name: str, coro):
     start = time.monotonic()
     try:

@@ -19,6 +19,7 @@ from app.schemas.admin import (
     ClientSummary,
     RecentActivityItem,
 )
+from app.schemas.module import ModuleResponse
 
 router = APIRouter(prefix="/admin", tags=["admin-dashboard"], dependencies=[Depends(require_admin)])
 
@@ -34,22 +35,53 @@ def _approved_agent_name(attempts: list[Attempt]) -> str | None:
     return None
 
 
+def _approved_flag(a: Attempt) -> bool | None:
+    if a.status == AttemptStatus.APPROVED:
+        return True
+    if a.status == AttemptStatus.REJECTED:
+        return False
+    return None
+
+
 def _to_client_attempts(attempts: list[Attempt]) -> list[ClientAttempt]:
     return [
         ClientAttempt(
+            attempt_id=a.id,
             requirement=a.requirement_text,
             attached_file_name=a.attached_file_name,
             agent_name=a.agent_name,
-            approved=(
-                True
-                if a.status == AttemptStatus.APPROVED
-                else False
-                if a.status == AttemptStatus.REJECTED
-                else None
-            ),
+            approved=_approved_flag(a),
         )
         for a in attempts
     ]
+
+
+async def _to_client_attempts_with_modules(attempts: list[Attempt]) -> list[ClientAttempt]:
+    """Same as _to_client_attempts, plus each attempt's modules (including
+    previewHtml) — used only by the client detail modal, see ClientAttempt.
+    """
+    result = []
+    for a in attempts:
+        modules = await repository.list_modules_for_attempt(a.id)
+        result.append(
+            ClientAttempt(
+                attempt_id=a.id,
+                requirement=a.requirement_text,
+                attached_file_name=a.attached_file_name,
+                agent_name=a.agent_name,
+                approved=_approved_flag(a),
+                modules=[
+                    ModuleResponse(
+                        id=m.id,
+                        title=m.title,
+                        requirements=[r.requirement_text for r in m.requirements],
+                        preview_html=m.preview_html or "",
+                    )
+                    for m in modules
+                ],
+            )
+        )
+    return result
 
 
 @router.get("/stats", response_model=AdminStatsResponse)
@@ -149,5 +181,5 @@ async def get_client(lead_id: UUID) -> ClientDetail:
         created_at=user.created_at,
         updated_at=user.updated_at,
         is_premium=user.is_premium,
-        attempts=_to_client_attempts(attempts),
+        attempts=await _to_client_attempts_with_modules(attempts),
     )

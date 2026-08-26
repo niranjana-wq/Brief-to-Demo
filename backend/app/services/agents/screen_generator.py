@@ -85,6 +85,13 @@ Design a small, visually convincing, DOMAIN-REALISTIC mockup screen for exactly 
 
 This screen MUST be genuinely interactive, not just decorative. Include at least one real, working interaction — a tab switch, a filter toggle, an expand/collapse section, or a button that changes displayed state — implemented with plain DOM APIs (addEventListener, classList.toggle/add/remove, textContent, style changes). When someone clicks it, something visible on screen must actually change. Static markup with a `<script>` that does nothing observable is not acceptable output.
 
+Visual theme — MUST match exactly, every module in this demo is shown side by side and they must look like one consistent product, not a random assortment of styles:
+- Light theme only: page/card background #ffffff or #f8fafc, primary text #0f172a, secondary/muted text #64748b.
+- Base font: system sans-serif stack (e.g. -apple-system, "Segoe UI", Roboto, sans-serif).
+- Accent color for buttons/highlights/active states: #14b8a6 (teal), on white text.
+- Borders/dividers: #e2e8f0. Rounded corners (6-10px). Generous whitespace, small readable font sizes (13-15px body).
+- Never use a dark background for the root container or any large surface — small dark badges/pills are fine if the rest of the screen stays light.
+
 Strict output rules:
 - Respond with ONLY the HTML snippet, no markdown fences, no explanation before or after.
 - Fully self-contained: one root container element, with all CSS in a single inline <style> tag and your interactive behavior in a single inline <script> tag — both INSIDE the snippet, nothing external.
@@ -97,6 +104,42 @@ STRICT_SUFFIX = """
 This is a retry: your previous attempt was rejected for: {rejection_reason}
 Fix that specific issue and re-read the strict output rules above — output ONLY the raw HTML snippet, nothing else.
 """
+
+# Used instead of PROMPT_TEMPLATE when a client asks to change an already-
+# generated screen (see edit_screen()/EditScreenRequest) — the model edits
+# the existing markup rather than inventing a fresh screen, so a request
+# scoped to one module (e.g. "add a date filter") doesn't reshuffle example
+# data, layout, or theme that the client already reviewed and liked.
+EDIT_PROMPT_TEMPLATE = """You are editing an existing self-contained HTML mockup screen for one module of a demo AI agent.
+
+Agent: {agent_name} — {agent_tagline}
+Module: {module_title}
+Module requirements:
+{requirements_bullets}
+
+Here is the CURRENT screen HTML, exactly as previously generated:
+--- CURRENT HTML START ---
+{existing_html}
+--- CURRENT HTML END ---
+
+Requested change: {edit_instruction}
+
+Apply exactly this change. Preserve everything else about the current screen — same overall layout, color theme, structure, and example data/records — unless the requested change specifically requires touching them. Output the FULL updated HTML snippet (not a diff, not just the changed part).
+
+Visual theme — MUST match exactly, every module in this demo is shown side by side and they must look like one consistent product:
+- Light theme only: page/card background #ffffff or #f8fafc, primary text #0f172a, secondary/muted text #64748b.
+- Base font: system sans-serif stack (e.g. -apple-system, "Segoe UI", Roboto, sans-serif).
+- Accent color for buttons/highlights/active states: #14b8a6 (teal), on white text.
+- Borders/dividers: #e2e8f0. Rounded corners (6-10px).
+- Never use a dark background for the root container or any large surface.
+
+Strict output rules:
+- Respond with ONLY the HTML snippet, no markdown fences, no explanation before or after.
+- Fully self-contained: one root container element, with all CSS in a single inline <style> tag and your interactive behavior in a single inline <script> tag — both INSIDE the snippet, nothing external.
+- NEVER include: <script src="...">, fetch(), XMLHttpRequest, WebSocket(), EventSource(), any `import` statement, @import in CSS, or any http:// / https:// / protocol-relative URL of any kind.
+- Keep it under roughly {max_kb}KB of code.
+- Keep the screen genuinely interactive (real DOM-API-driven interaction), same as the current one.
+{strict_suffix}"""
 
 
 def _validate_snippet(html: str) -> str | None:
@@ -142,8 +185,19 @@ async def generate_screen(
     requirements: list[str],
     agent_name: str,
     agent_tagline: str,
+    *,
+    edit_instruction: str | None = None,
+    existing_html: str | None = None,
 ) -> tuple[dict, GeminiCallResult]:
+    """Generates a fresh screen, or — when edit_instruction/existing_html are
+    given (see edit_screen() below) — edits the current one in place. On
+    exhausted retries: a fresh generation falls back to the safe static
+    placeholder (as before); an edit instead falls back to the CURRENT html
+    unchanged, since discarding a screen the client already approved just
+    because one edit attempt failed would be worse than a no-op.
+    """
     requirements_bullets = "\n".join(f"- {r}" for r in requirements) or "- (no specific requirements listed)"
+    is_edit = edit_instruction is not None and existing_html is not None
 
     total_latency_ms = 0
     total_tokens = 0
@@ -151,14 +205,26 @@ async def generate_screen(
 
     for attempt in range(MAX_ATTEMPTS):
         strict_suffix = STRICT_SUFFIX.format(rejection_reason=rejection_reason) if attempt > 0 else ""
-        prompt = PROMPT_TEMPLATE.format(
-            agent_name=agent_name,
-            agent_tagline=agent_tagline,
-            module_title=module_title,
-            requirements_bullets=requirements_bullets,
-            max_kb=MAX_SNIPPET_BYTES // 1024,
-            strict_suffix=strict_suffix,
-        )
+        if is_edit:
+            prompt = EDIT_PROMPT_TEMPLATE.format(
+                agent_name=agent_name,
+                agent_tagline=agent_tagline,
+                module_title=module_title,
+                requirements_bullets=requirements_bullets,
+                existing_html=existing_html,
+                edit_instruction=edit_instruction,
+                max_kb=MAX_SNIPPET_BYTES // 1024,
+                strict_suffix=strict_suffix,
+            )
+        else:
+            prompt = PROMPT_TEMPLATE.format(
+                agent_name=agent_name,
+                agent_tagline=agent_tagline,
+                module_title=module_title,
+                requirements_bullets=requirements_bullets,
+                max_kb=MAX_SNIPPET_BYTES // 1024,
+                strict_suffix=strict_suffix,
+            )
 
         try:
             result = await call_gemini(prompt, agent_name="screen_generator", estimated_tokens=1800)
@@ -177,6 +243,6 @@ async def generate_screen(
             meta = GeminiCallResult(text=html, latency_ms=total_latency_ms, tokens_used=total_tokens or None)
             return {"html": html, "used_fallback": False, "rejection_reason": None}, meta
 
-    fallback_html = _safe_placeholder(module_title)
+    fallback_html = existing_html if is_edit else _safe_placeholder(module_title)
     meta = GeminiCallResult(text=fallback_html, latency_ms=total_latency_ms, tokens_used=total_tokens or None)
     return {"html": fallback_html, "used_fallback": True, "rejection_reason": rejection_reason}, meta

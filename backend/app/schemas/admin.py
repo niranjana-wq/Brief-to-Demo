@@ -6,6 +6,7 @@ from datetime import datetime
 from uuid import UUID
 
 from app.schemas.base import CamelModel
+from app.schemas.module import ModuleResponse
 
 # ---------------------------------------------------------------------------
 # Auth
@@ -30,10 +31,15 @@ class AdminLoginResponse(CamelModel):
 
 
 class ClientAttempt(CamelModel):
+    attempt_id: UUID
     requirement: str
     attached_file_name: str | None
     agent_name: str | None
     approved: bool | None
+    # Populated only in the client detail modal (GET /admin/clients/{id}),
+    # not in the dashboard's recent-activity feed — that list can be long
+    # and doesn't need every attempt's full previewHtml payload.
+    modules: list[ModuleResponse] = []
 
 
 # ---------------------------------------------------------------------------
