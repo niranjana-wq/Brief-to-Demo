@@ -4,6 +4,7 @@ real values (GEMINI_API_KEY especially) before relying on it for anything.
 """
 
 from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -53,6 +54,27 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    def sqlalchemy_database_url_and_connect_args(self) -> tuple[str, dict]:
+        """Neon (and most managed Postgres providers) hand out a plain
+        postgresql://...?sslmode=require connection string, shaped for the
+        sync psycopg2/libpq driver. We use asyncpg instead (real async I/O
+        via SQLAlchemy's asyncio extension), which needs +asyncpg in the
+        scheme and an `ssl` connect_arg — asyncpg.connect() has no
+        `sslmode` kwarg, so leaving it in the URL's query string raises a
+        TypeError at connect time instead of enabling TLS.
+        """
+        parsed = urlsplit(self.database_url)
+        scheme = "postgresql+asyncpg" if parsed.scheme in ("postgresql", "postgres") else parsed.scheme
+
+        query = dict(parse_qsl(parsed.query))
+        connect_args: dict = {}
+        sslmode = query.pop("sslmode", None)
+        if sslmode and sslmode != "disable":
+            connect_args["ssl"] = True
+
+        normalized = urlunsplit((scheme, parsed.netloc, parsed.path, urlencode(query), parsed.fragment))
+        return normalized, connect_args
 
 
 @lru_cache

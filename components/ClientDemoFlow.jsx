@@ -445,7 +445,9 @@ export default function ClientDemoFlow() {
               <p className="ent-sub">
                 Type any business process in plain English. In seconds you'll get a{" "}
                 <span className="hl">working, interactive preview</span> of the agent that would run it —
-                built live, before anyone gets on a call with you.
+                built live, before anyone gets on a call with you. No slide decks, no scoping calls,
+                no waiting on a dev team's backlog — just a real, clickable prototype of the exact
+                workflow you described, ready before you'd have finished explaining it to a person.
               </p>
               <div className="ent-hero-actions">
                 <button className="ent-btn ent-btn-primary" onClick={startFlow}>

@@ -171,6 +171,11 @@ async def run_pipeline(attempt_id: UUID, requirement_text: str, attachment_text:
         db_module = await repository.create_module(attempt_id, module.get("title", f"Module {order + 1}"), order)
         for req_order, req_text in enumerate(module.get("requirements", [])[:6]):
             await repository.add_requirement(db_module.id, req_text, req_order)
+        # Each repository call opens its own session/transaction, so
+        # add_requirement() above mutated a DIFFERENT Module instance than
+        # db_module (a fresh load, not the same Python object) — re-fetch
+        # so persisted_modules actually reflects the requirements just added.
+        db_module = await repository.get_module(db_module.id)
         persisted_modules.append(db_module)
 
     modules_for_prompt = [
@@ -245,6 +250,14 @@ async def run_pipeline(attempt_id: UUID, requirement_text: str, attachment_text:
         eval_completeness=int(eval_data.get("completeness", 80)),
         generation_ms=generation_ms,
     )
+
+    # persisted_modules was captured before the fan-out above, so its
+    # in-memory preview_html is still whatever it was at that point (None)
+    # — _generate_module_screen() set the real value via a separate
+    # repository call, which returns its own fresh object rather than
+    # mutating this one. Re-fetch so the response actually carries the
+    # generated screens instead of empty previewHtml for every module.
+    persisted_modules = [await repository.get_module(m.id) for m in persisted_modules]
 
     return {
         "modules": persisted_modules,

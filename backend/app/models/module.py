@@ -1,41 +1,63 @@
-"""Placeholder domain models for `modules` and `module_requirements`.
+"""SQLAlchemy models for `modules` and `module_requirements`.
 
-Requirements are their own entity (not a plain list of strings on Module)
+Requirements are their own table (not a plain string array on modules)
 because the client edits/adds/removes them individually in the demo
 dashboard — each needs its own is_client_edited flag and identity, not a
-blob that gets diffed manually. See models/user.py for the swap note.
+blob that gets diffed manually.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-@dataclass
-class ModuleRequirement:
-    module_id: UUID
-    requirement_text: str
-    id: UUID = field(default_factory=uuid4)
-    order_index: int = 0
-    is_client_edited: bool = False
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+from app.db.base import Base
 
 
-@dataclass
-class Module:
-    attempt_id: UUID
-    title: str
-    id: UUID = field(default_factory=uuid4)
-    order_index: int = 0
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    requirements: list[ModuleRequirement] = field(default_factory=list)
+class ModuleRequirement(Base):
+    __tablename__ = "module_requirements"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    module_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("modules.id"), nullable=False, index=True
+    )
+    requirement_text: Mapped[str] = mapped_column(Text, nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_client_edited: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class Module(Base):
+    __tablename__ = "modules"
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    attempt_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("attempts.id"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     # AI-generated (or safe-placeholder-fallback) HTML/CSS/JS mockup screen
     # for this module — see services/agents/screen_generator.py for
     # generation + validation and schemas/module.py for the rendering
-    # contract this MUST be treated under (sandboxed iframe only). Not yet
-    # a real schema.sql column — added here ahead of the real migration,
-    # same placeholder status as everything else in this file.
-    preview_html: str | None = None
+    # contract this MUST be treated under (sandboxed iframe only).
+    preview_html: Mapped[str | None] = mapped_column(Text, default=None)
+
+    # lazy="selectin": every caller that loads a Module immediately reads
+    # .requirements (schemas, the pipeline, the requirements routers) — this
+    # loads it as part of the same query instead of a lazy per-access load,
+    # which asyncio SQLAlchemy can't do implicitly outside an open session
+    # anyway. cascade="all, delete-orphan" so replace_requirements()/
+    # delete_requirement() reassigning or trimming this list issues real
+    # DELETEs for the removed rows, not orphaned data.
+    requirements: Mapped[list[ModuleRequirement]] = relationship(
+        ModuleRequirement,
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        order_by=ModuleRequirement.order_index,
+    )

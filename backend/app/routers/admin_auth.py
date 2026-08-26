@@ -1,7 +1,6 @@
 """POST /admin/login — completely separate from the client lead/attempt
-flow: checks the admins table (in-memory for now, see db/memory_store.py)
-and returns a JWT scoped only to admin routes. No shared session or token
-type with the client side.
+flow: checks the admins table and returns a JWT scoped only to admin
+routes. No shared session or token type with the client side.
 """
 
 from fastapi import APIRouter, HTTPException, status

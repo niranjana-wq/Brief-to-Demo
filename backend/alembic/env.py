@@ -1,10 +1,9 @@
-"""Alembic environment scaffold.
+"""Alembic environment.
 
-No models are registered against Base yet (see app/db/base.py) — this file
-is ready for `alembic revision --autogenerate` the moment real SQLAlchemy
-models land under app/models/, mapped to the finalized schema.sql. Until
-then there is nothing to migrate; running this against a live Postgres
-instance now would just produce an empty migration.
+Imports app.models (not just Base) so every ORM class registers on
+Base.metadata before target_metadata is read below — without this,
+autogenerate would only see tables whose model module happened to be
+imported by something else already.
 """
 
 import asyncio
@@ -15,6 +14,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import app.models  # noqa: F401 — registers every ORM class on Base.metadata
 from app.core.config import get_settings
 from app.db.base import Base
 
@@ -24,7 +24,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url)
+_db_url, _connect_args = settings.sqlalchemy_database_url_and_connect_args()
+config.set_main_option("sqlalchemy.url", _db_url)
 
 target_metadata = Base.metadata
 
@@ -47,6 +48,7 @@ async def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=_connect_args,
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
