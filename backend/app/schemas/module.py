@@ -66,3 +66,12 @@ class ReplaceRequirementsRequest(CamelModel):
 
 class EditScreenRequest(CamelModel):
     instruction: str
+
+
+class EditScreenResponse(ModuleResponse):
+    # A screen edit spends one of the 3 free trials, same as a full
+    # requirement submission (see routers/modules.py) — returned here so
+    # the client's trial counter stays in sync without a second request.
+    trials_used: int
+    trials_remaining: int
+    trials_exhausted: bool

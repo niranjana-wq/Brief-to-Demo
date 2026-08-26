@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Sun, Moon, Sparkles, ArrowRight, Loader2, Inbox } from "lucide-react";
+import { Sun, Moon, Sparkles, ArrowLeft, ArrowRight, Loader2, Inbox } from "lucide-react";
 import { getItem, setItem } from "@/lib/storage";
 import { getApprovedDemos } from "@/lib/api";
 
@@ -60,13 +60,18 @@ export default function MyDemos() {
     <div className={`ent-root ent-theme-${theme}`}>
       <div className="ent-shell">
         <header className="ent-header">
-          <Link href="/" className="ent-logo">
-            <span className="ent-logo-mark"><Sparkles size={16} /></span>
-            <div>
-              <span className="ent-logo-text">Winfomi Instant</span>
-              <span className="ent-logo-sub">AI CLIENT PROTOTYPE GENERATOR</span>
-            </div>
-          </Link>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <Link href="/" className="ent-back-arrow" aria-label="Back to home">
+              <ArrowLeft size={16} />
+            </Link>
+            <Link href="/" className="ent-logo">
+              <span className="ent-logo-mark"><Sparkles size={16} /></span>
+              <div>
+                <span className="ent-logo-text">Winfomi Instant</span>
+                <span className="ent-logo-sub">AI CLIENT PROTOTYPE GENERATOR</span>
+              </div>
+            </Link>
+          </div>
           <div className="ent-header-actions">
             <button className="ent-theme-toggle" onClick={toggleTheme} aria-label="Toggle theme">
               {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}

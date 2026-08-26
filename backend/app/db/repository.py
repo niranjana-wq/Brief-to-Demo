@@ -71,6 +71,24 @@ async def list_attempts_for_user(user_id: UUID) -> list[Attempt]:
     return [store.attempts[aid] for aid in store.attempts_by_user.get(user_id, [])]
 
 
+async def get_trials_used(user_id: UUID) -> int:
+    """The number that drives the 3-trial cap everywhere it's shown/enforced:
+    one full requirement submission (an Attempt row) plus one per screen
+    edit (User.extra_trials_used) — see increment_extra_trial().
+    """
+    store = get_store()
+    attempts_count = len(store.attempts_by_user.get(user_id, []))
+    user = store.users.get(user_id)
+    return attempts_count + (user.extra_trials_used if user else 0)
+
+
+async def increment_extra_trial(user_id: UUID) -> None:
+    store = get_store()
+    user = store.users[user_id]
+    user.extra_trials_used += 1
+    _touch(user)
+
+
 def compute_overall_status(attempts: list[Attempt]) -> str:
     """Mirrors the frontend's overallStatus() / the schema's
     user_overall_status view — kept here so both the stats and clients

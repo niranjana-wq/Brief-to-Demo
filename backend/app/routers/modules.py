@@ -14,10 +14,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
 
+from app.core.config import get_settings
 from app.db import repository
 from app.schemas.module import (
     AddRequirementRequest,
     EditScreenRequest,
+    EditScreenResponse,
     ModuleRequirementResponse,
     ModuleResponse,
     ReplaceRequirementsRequest,
@@ -49,11 +51,14 @@ async def replace_module_requirements(
     return _to_module_response(updated)
 
 
-@router.post("/{module_id}/screen/edit", response_model=ModuleResponse)
-async def edit_module_screen(module_id: UUID, payload: EditScreenRequest) -> ModuleResponse:
+@router.post("/{module_id}/screen/edit", response_model=EditScreenResponse)
+async def edit_module_screen(module_id: UUID, payload: EditScreenRequest) -> EditScreenResponse:
     """Regenerates ONLY this module's previewHtml, scoped to a client's
     free-text change request — every other module, category, item, and the
     evaluation score are untouched (this never re-enters run_pipeline).
+
+    Spends one of the 3 free trials, same cap as a full requirement
+    submission — see User.extra_trials_used / repository.get_trials_used().
     """
     module = await repository.get_module(module_id)
     if module is None:
@@ -62,6 +67,14 @@ async def edit_module_screen(module_id: UUID, payload: EditScreenRequest) -> Mod
     attempt = await repository.get_attempt(module.attempt_id)
     if attempt is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found.")
+
+    settings = get_settings()
+    trials_used = await repository.get_trials_used(attempt.user_id)
+    if trials_used >= settings.max_trials_per_email:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"error": "trials_exhausted", "message": "All 3 free trials have been used for this email."},
+        )
 
     try:
         result = await run_agent_call(
@@ -84,7 +97,19 @@ async def edit_module_screen(module_id: UUID, payload: EditScreenRequest) -> Mod
         ) from exc
 
     updated = await repository.set_module_preview_html(module_id, result["html"])
-    return _to_module_response(updated)
+    await repository.increment_extra_trial(attempt.user_id)
+    trials_used_after = trials_used + 1
+    trials_remaining = max(0, settings.max_trials_per_email - trials_used_after)
+
+    return EditScreenResponse(
+        id=updated.id,
+        title=updated.title,
+        requirements=[r.requirement_text for r in updated.requirements],
+        preview_html=updated.preview_html or "",
+        trials_used=trials_used_after,
+        trials_remaining=trials_remaining,
+        trials_exhausted=trials_remaining <= 0,
+    )
 
 
 @router.post(

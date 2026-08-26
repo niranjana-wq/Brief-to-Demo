@@ -170,6 +170,7 @@ a {
   border: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
   transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease,
     box-shadow 0.15s ease, color 0.15s ease;
   padding: 10px 18px;
@@ -242,6 +243,27 @@ a {
   align-items: center;
   gap: 10px;
   cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+.ent-back-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.ent-back-arrow:hover {
+  color: var(--text);
+  border-color: var(--primary);
 }
 .ent-logo-mark {
   width: 32px;

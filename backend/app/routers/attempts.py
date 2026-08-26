@@ -35,7 +35,7 @@ async def create_attempt(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Provide a requirement description or attach a file.")
 
     user = await repository.get_or_create_user(email)
-    trials_used = await repository.count_attempts_for_user(user.id)
+    trials_used = await repository.get_trials_used(user.id)
     if trials_used >= settings.max_trials_per_email:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -62,7 +62,7 @@ async def create_attempt(
         ) from exc
 
     refreshed = await repository.get_attempt(attempt.id)
-    trials_used_after = await repository.count_attempts_for_user(user.id)
+    trials_used_after = await repository.get_trials_used(user.id)
 
     return AttemptResponse(
         attempt_id=attempt.id,

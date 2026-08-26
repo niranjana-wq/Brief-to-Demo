@@ -353,7 +353,16 @@ export default function ClientDemoFlow() {
         modules: prev.modules.map((m) => (m.id === updated.id ? { ...m, previewHtml: updated.previewHtml } : m)),
       }));
       setScreenEditInstruction("");
+      // A screen edit spends one of the 3 free trials, same as a full
+      // requirement submission — keep the counter shown everywhere in sync.
+      setTrialsUsed(updated.trialsUsed);
+      if (updated.trialsExhausted) { setView("exhausted"); return; }
     } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        setView("exhausted");
+        setEditingScreen(false);
+        return;
+      }
       if (e instanceof ApiError && e.status === 429) {
         setScreenEditError("Gemini's free-tier quota is currently exhausted — try again in a bit.");
       } else {
@@ -392,11 +401,18 @@ export default function ClientDemoFlow() {
     <div className={`ent-root ent-theme-${theme}`}>
       <div className="ent-shell">
         <header className="ent-header">
-          <div className="ent-logo" onClick={goHome} role="button" tabIndex={0}>
-            <span className="ent-logo-mark"><Sparkles size={16} /></span>
-            <div>
-              <span className="ent-logo-text">Winfomi Instant</span>
-              <span className="ent-logo-sub">AI CLIENT PROTOTYPE GENERATOR</span>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            {view !== "home" && (
+              <button className="ent-back-arrow" onClick={goHome} aria-label="Back to home">
+                <ArrowLeft size={16} />
+              </button>
+            )}
+            <div className="ent-logo" onClick={goHome} role="button" tabIndex={0}>
+              <span className="ent-logo-mark"><Sparkles size={16} /></span>
+              <div>
+                <span className="ent-logo-text">Winfomi Instant</span>
+                <span className="ent-logo-sub">AI CLIENT PROTOTYPE GENERATOR</span>
+              </div>
             </div>
           </div>
           {view === "home" && (

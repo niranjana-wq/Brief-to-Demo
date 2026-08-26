@@ -22,7 +22,7 @@ router = APIRouter(prefix="/leads", tags=["leads"])
 async def create_lead(payload: LeadCreateRequest) -> LeadResponse:
     settings = get_settings()
     user = await repository.get_or_create_user(payload.email)
-    trials_used = await repository.count_attempts_for_user(user.id)
+    trials_used = await repository.get_trials_used(user.id)
     trials_remaining = max(0, settings.max_trials_per_email - trials_used)
 
     return LeadResponse(
@@ -48,7 +48,7 @@ async def get_approved_demos(email: str = Query(...)) -> list[AttemptResponse]:
         return []
 
     attempts = await repository.list_attempts_for_user(user.id)
-    trials_used = len(attempts)
+    trials_used = await repository.get_trials_used(user.id)
     trials_remaining = max(0, settings.max_trials_per_email - trials_used)
 
     approved = [a for a in attempts if a.status == AttemptStatus.APPROVED]
