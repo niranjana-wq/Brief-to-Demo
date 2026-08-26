@@ -464,12 +464,14 @@ export default function AdminConsole() {
                                 ))}
                               </div>
                               {a.modules[previewModuleIdx]?.previewHtml ? (
-                                <iframe
-                                  srcDoc={a.modules[previewModuleIdx].previewHtml}
-                                  sandbox="allow-scripts allow-forms"
-                                  style={{ width: "100%", height: 380, border: "none", borderRadius: 8, background: "#fff", marginTop: 8 }}
-                                  title={`${a.modules[previewModuleIdx].title} preview`}
-                                />
+                                <div className="ent-preview-scroll" style={{ marginTop: 8 }}>
+                                  <iframe
+                                    srcDoc={a.modules[previewModuleIdx].previewHtml}
+                                    sandbox="allow-scripts allow-forms"
+                                    style={{ width: "100%", minWidth: 720, height: 380, border: "none", borderRadius: 8, background: "#fff" }}
+                                    title={`${a.modules[previewModuleIdx].title} preview`}
+                                  />
+                                </div>
                               ) : (
                                 <div className="ent-empty-note" style={{ minHeight: 120, display: "flex", alignItems: "center", justifyContent: "center" }}>
                                   Preview not available for this module.

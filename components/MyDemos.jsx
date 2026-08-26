@@ -152,12 +152,14 @@ export default function MyDemos() {
               </div>
 
               {activeModule?.previewHtml ? (
-                <iframe
-                  srcDoc={activeModule.previewHtml}
-                  sandbox="allow-scripts allow-forms"
-                  style={{ width: "100%", height: 480, border: "none", borderRadius: 8, background: "#fff", marginTop: 10 }}
-                  title={`${activeModule.title} preview`}
-                />
+                <div className="ent-preview-scroll" style={{ marginTop: 10 }}>
+                  <iframe
+                    srcDoc={activeModule.previewHtml}
+                    sandbox="allow-scripts allow-forms"
+                    style={{ width: "100%", minWidth: 720, height: 480, border: "none", borderRadius: 8, background: "#fff" }}
+                    title={`${activeModule.title} preview`}
+                  />
+                </div>
               ) : (
                 <div className="ent-empty-note" style={{ minHeight: 420, display: "flex", alignItems: "center", justifyContent: "center" }}>
                   Preview not available for this module.

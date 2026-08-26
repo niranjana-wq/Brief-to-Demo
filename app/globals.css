@@ -1150,6 +1150,16 @@ a {
   font-style: italic;
 }
 
+/* Wraps every sandboxed live-preview iframe (ClientDemoFlow, AdminConsole,
+   MyDemos) — the iframe is given a min-width below, so on a panel
+   narrower than that (a smaller viewport, a squeezed admin modal) this
+   scrolls horizontally instead of clipping/squishing the generated
+   screen's content. */
+.ent-preview-scroll {
+  overflow-x: auto;
+  border-radius: 8px;
+}
+
 .ent-agent-panel {
   display: flex;
   flex-direction: column;
