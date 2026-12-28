@@ -1,4 +1,4 @@
-# Conjure — Instant Agent Demos
+# BriefToDemo: Multi-Agent Solution Demo Builder
 
 Conjure is a B2B sales tool with two connected surfaces:
 
